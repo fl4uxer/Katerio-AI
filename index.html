@@ -67,11 +67,11 @@
         <button class="dl-btn" id="dlBtn" title="Download MP4" onclick="downloadVideo()">⬇</button>
     </div>
 
-    <textarea id="inp" placeholder="Enter prompt in English..."></textarea>
+    <textarea id="inp" placeholder="Enter prompt (Russian or English)..."></textarea>
     
     <div class="controls-row">
         <select id="modelSelect">
-            <option value="">⚠️ Add API-Key in settings</option>
+            <option value="">⚠️ Add Civitai Key in settings</option>
         </select>
     </div>
 
@@ -81,12 +81,7 @@
 
 <div class="modal" id="setMod">
     <div class="m-box">
-        <h3>HUGGING FACE API</h3>
-        <p>1. Go to hf.co/settings/tokens<br>2. Create new token (Type: Write)<br>3. Copy & Paste below</p>
-        <label>HF Token:</label>
-        <input type="text" id="hfInp" placeholder="hf_xxxxxxxxxxxxxxxxxxxx">
-
-        <h3 style="margin-top:20px;">CIVITAI API</h3>
+        <h3>CIVITAI API KEY</h3>
         <p>1. Go to civitai.com → Avatar<br>2. Account Settings → API Keys<br>3. Create new key & Copy</p>
         <label>Civitai Key:</label>
         <input type="text" id="civInp" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx">
@@ -99,92 +94,76 @@
 </div>
 
 <script>
-const HF_MODEL = 'damo-vilab/text-to-video-ms-1.7b';
 const CIV_MODEL_ID = 257749;
-
-let HF_KEY = '';
+const PROXY = 'https://corsproxy.io/?';
 let CIV_KEY = '';
 
 const $ = id => document.getElementById(id);
 const rVid = $('rVid'), st = $('st'), btn = $('genBtn'), empty = $('emptyText'), sel = $('modelSelect'), dlBtn = $('dlBtn');
 
 function init() {
-    try {
-        HF_KEY = localStorage.getItem('k_hf_key') || '';
-        CIV_KEY = localStorage.getItem('k_civ_key') || '';
-    } catch(e) {
-        console.warn('Storage access limited');
-    }
+    try { CIV_KEY = localStorage.getItem('k_civ_key') || ''; } catch(e) {}
     updateModelSelector();
 }
 
 function openSet() { 
-    $('hfInp').value = HF_KEY; 
     $('civInp').value = CIV_KEY; 
     $('setMod').style.display = 'flex'; 
 }
 
-function closeSet() { 
-    $('setMod').style.display = 'none'; 
-}
+function closeSet() { $('setMod').style.display = 'none'; }
 
 function saveAllKeys() {
-    const hf = $('hfInp').value.trim();
     const civ = $('civInp').value.trim();
-    
     try {
-        if(hf && hf.startsWith('hf_')) { 
-            HF_KEY = hf; 
-            localStorage.setItem('k_hf_key', hf); 
-        }
-        if(civ && civ.length > 20) { 
-            CIV_KEY = civ; 
-            localStorage.setItem('k_civ_key', civ); 
-        }
-    } catch(e) {
-        alert('Could not save keys. Please allow storage for this site.');
-    }
-    
+        if(civ && civ.length > 20) { CIV_KEY = civ; localStorage.setItem('k_civ_key', civ); }
+    } catch(e) {}
     updateModelSelector();
-    st.innerText = 'Keys saved!'; 
+    st.innerText = 'Key saved!'; 
     setTimeout(() => st.innerText = '', 2000);
     closeSet();
 }
 
 function updateModelSelector() {
     sel.innerHTML = '';
-    let hasKeys = false;
-    
-    if(HF_KEY) {
-        const opt = document.createElement('option');
-        opt.value = 'hf'; 
-        opt.innerText = 'HuggingFace (Text-to-Video)';
-        sel.appendChild(opt); 
-        hasKeys = true;
-    }
-    
     if(CIV_KEY) {
         const opt = document.createElement('option');
-        opt.value = 'civ'; 
-        opt.innerText = 'Civitai (SVD Video)';
-        sel.appendChild(opt); 
-        hasKeys = true;
-    }
-    
-    if(!hasKeys) {
+        opt.value = 'civ'; opt.innerText = 'Civitai (SVD Video)';
+        sel.appendChild(opt);
+    } else {
         const opt = document.createElement('option');
-        opt.value = ''; 
-        opt.innerText = '⚠️ Add API-Key in settings';
+        opt.value = ''; opt.innerText = '⚠️ Add Civitai Key in settings';
         sel.appendChild(opt);
     }
 }
 
+const dictionary = {
+    'медведь': 'bear', 'бежит': 'running', 'ест': 'eating', 'траву': 'grass',
+    'лес': 'forest', 'девушка': 'girl', 'мальчик': 'boy', 'дождь': 'rain',
+    'город': 'city', 'машина': 'car', 'летит': 'flying', 'идет': 'walking',
+    'танцует': 'dancing', 'поет': 'singing', 'смеется': 'laughing', 'плачет': 'crying',
+    'огонь': 'fire', 'вода': 'water', 'снег': 'snow', 'солнце': 'sun',
+    'луна': 'moon', 'звезды': 'stars', 'небо': 'sky', 'земля': 'earth',
+    'кот': 'cat', 'собака': 'dog', 'птица': 'bird', 'рыба': 'fish',
+    'красивый': 'beautiful', 'страшный': 'scary', 'смешной': 'funny', 'грустный': 'sad'
+};
+
+function translatePrompt(text) {
+    let translated = text.toLowerCase();
+    for (const [ru, en] of Object.entries(dictionary)) {
+        translated = translated.split(ru).join(en);
+    }
+    return translated;
+}
+
 async function go() {
-    const p = $('inp').value.trim();
+    const rawPrompt = $('inp').value.trim();
     const mode = sel.value;
     
-    if(!p) return alert('Enter prompt!');
+    if(!rawPrompt) return alert('Enter prompt!');
     if(!mode) return alert('Add API Key in settings first!');
+    
+    let finalPrompt = translatePrompt(rawPrompt);
     
     btn.disabled = true; 
     btn.innerText = 'GENERATING...'; 
@@ -193,8 +172,7 @@ async function go() {
     dlBtn.style.display = 'none';
 
     try {
-        if(mode === 'hf') await genHF(p);
-        else if(mode === 'civ') await genCiv(p);
+        await genCiv(finalPrompt);
     } catch(e) {
         console.error(e); 
         st.innerText = '❌ ' + e.message;
@@ -204,34 +182,11 @@ async function go() {
     }
 }
 
-async function genHF(prompt) {
-    st.innerText = 'Connecting to HuggingFace...';
-    const res = await fetch(`https://api-inference.huggingface.co/models/${HF_MODEL}`, {
-        method: 'POST',
-        headers: { 'Authorization': `Bearer ${HF_KEY}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ inputs: prompt })
-    });
-
-    if(!res.ok) {
-        const err = await res.json().catch(()=>({}));
-        if(err.error?.includes('loading')) {
-            st.innerText = 'Model loading... Retry in 60s';
-            await new Promise(r=>setTimeout(r,60000));
-            return genHF(prompt);
-        }
-        throw new Error(err.error || `Error ${res.status}`);
-    }
-
-    const blob = await res.blob();
-    if(blob.size < 1000) throw new Error('Empty response');
-    
-    showResult(blob);
-}
-
 async function genCiv(prompt) {
-    st.innerText = 'Creating job on Civitai...';
+    st.innerText = 'Creating job via proxy...';
     
-    const createRes = await fetch('https://civitai.com/api/v1/jobs', {
+    const createUrl = `${PROXY}https://civitai.com/api/v1/jobs`;
+    const createRes = await fetch(createUrl, {
         method: 'POST',
         headers: { 'Authorization': `Bearer ${CIV_KEY}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -251,14 +206,16 @@ async function genCiv(prompt) {
     while(attempts < 30) {
         await new Promise(r=>setTimeout(r, 10000));
         
-        const statusRes = await fetch(`https://civitai.com/api/v1/jobs/${jobId}`, {
+        const statusUrl = `${PROXY}https://civitai.com/api/v1/jobs/${jobId}`;
+        const statusRes = await fetch(statusUrl, {
             headers: { 'Authorization': `Bearer ${CIV_KEY}` }
         });
         
         const statusData = await statusRes.json();
         
         if(statusData.status === 'completed' && statusData.output?.[0]) {
-            const vidRes = await fetch(statusData.output[0]);
+            const vidUrl = `${PROXY}${statusData.output[0]}`;
+            const vidRes = await fetch(vidUrl);
             const blob = await vidRes.blob();
             showResult(blob);
             return;
@@ -291,7 +248,6 @@ function downloadVideo() {
     document.body.removeChild(a);
 }
 
-// Инициализация при загрузке
 window.addEventListener('DOMContentLoaded', init);
 </script>
 </body>
