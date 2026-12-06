@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Katerio AI v1.0</title>
+    <title>Katerio AI</title>
     <style>
         :root { --bg:#000; --surf:#0a0a0a; --brd:#222; --txt:#fff; --dim:#555; }
         * { box-sizing:border-box; margin:0; padding:0; outline:none; border-radius:0 !important; font-family:'Courier New', Courier, monospace !important; }
@@ -17,18 +17,27 @@
         .gear { background:transparent; border:1px solid var(--brd); color:var(--dim); width:32px; height:32px; display:flex; align-items:center; justify-content:center; cursor:pointer; transition:.2s; }
         .gear:hover { color:var(--txt); border-color:var(--txt); }
 
-        .preview { width:100%; aspect-ratio:16/9; background:var(--surf); border:1px solid var(--brd); overflow:hidden; margin-bottom:12px; display:flex; align-items:center; justify-content:center; }
+        .preview { 
+            width:100%; aspect-ratio:16/9; background:var(--surf); 
+            border:1px solid var(--brd); overflow:hidden; margin-bottom:12px; 
+            display:flex; align-items:center; justify-content:center; position:relative; 
+        }
         .preview video { width:100%; height:100%; object-fit:cover; display:none; }
         .empty { color:var(--brd); font-size:12px; text-align:center; }
+        
+        .dl-btn {
+            position:absolute; top:10px; right:10px;
+            background:rgba(0,0,0,0.8); border:1px solid var(--txt); color:var(--txt);
+            width:32px; height:32px; display:none; align-items:center; justify-content:center;
+            cursor:pointer; font-size:16px; z-index:10; backdrop-filter:blur(4px);
+        }
+        .dl-btn:hover { background:var(--txt); color:#000; }
         
         textarea { width:100%; background:var(--surf); border:1px solid var(--brd); color:var(--txt); padding:14px; font-size:14px; resize:none; height:90px; margin-bottom:12px; }
         textarea:focus { border-color:#444; }
         
         .controls-row { display:flex; gap:10px; margin-bottom:12px; }
-        select { 
-            flex-grow:1; background:var(--surf); border:1px solid var(--brd); color:var(--txt); 
-            padding:14px; font-size:14px; cursor:pointer; appearance:none; 
-        }
+        select { flex-grow:1; background:var(--surf); border:1px solid var(--brd); color:var(--txt); padding:14px; font-size:14px; cursor:pointer; appearance:none; }
         
         .btn { width:100%; background:var(--txt); color:#000; border:none; font-weight:bold; font-size:14px; cursor:pointer; text-transform:uppercase; padding:14px; transition:.2s; }
         .btn:hover { opacity:.8; }
@@ -36,7 +45,6 @@
 
         #st { text-align:center; font-size:12px; color:var(--dim); margin-top:15px; min-height:18px; white-space: pre-wrap; }
         
-        /* МОДАЛЬНОЕ ОКНО НАСТРОЕК */
         .modal { position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,.95); display:none; align-items:center; justify-content:center; z-index:100; overflow-y:auto; }
         .m-box { background:var(--surf); border:1px solid var(--brd); padding:25px; width:90%; max-width:350px; max-height:90vh; overflow-y:auto; }
         .m-box h3 { font-size:14px; margin-bottom:10px; border-bottom:1px solid var(--brd); padding-bottom:5px; }
@@ -54,23 +62,23 @@
     <header><h1>Katerio AI</h1><button class="gear" onclick="openSet()">⚙️</button></header>
     
     <div class="preview" id="prev">
-        <div class="empty" id="emptyText">Видео появится здесь</div>
+        <div class="empty" id="emptyText">Video will appear here</div>
         <video id="rVid" controls loop playsinline></video>
+        <button class="dl-btn" id="dlBtn" title="Download MP4" onclick="downloadVideo()">⬇</button>
     </div>
 
-    <textarea id="inp" placeholder="Prompt on English: a bear running in forest..."></textarea>
+    <textarea id="inp" placeholder="Enter prompt in English..."></textarea>
     
     <div class="controls-row">
         <select id="modelSelect" onchange="checkKeys()">
-            <option value="">⚠️ Добавьте API-Key в настройки</option>
+            <option value="">⚠️ Add API-Key in settings</option>
         </select>
     </div>
 
-    <button class="btn" id="genBtn" onclick="go()">Сгенерировать</button>
+    <button class="btn" id="genBtn" onclick="go()">Generate</button>
     <div id="st"></div>
 </div>
 
-<!-- ОКНО НАСТРОЕК С ДВУМЯ КЛЮЧАМИ -->
 <div class="modal" id="setMod">
     <div class="m-box">
         <h3>HUGGING FACE API</h3>
@@ -91,64 +99,74 @@
 </div>
 
 <script>
-// КОНФИГУРАЦИЯ
 const HF_MODEL = 'damo-vilab/text-to-video-ms-1.7b';
-const CIV_MODEL_ID = 257749; // SVD XT на Civitai
+const CIV_MODEL_ID = 257749;
 
 let HF_KEY = localStorage.getItem('k_hf_key') || '';
 let CIV_KEY = localStorage.getItem('k_civ_key') || '';
 
 const $ = id => document.getElementById(id);
-const rVid = $('rVid'), st = $('st'), btn = $('genBtn'), empty = $('emptyText'), sel = $('modelSelect');
+const rVid = $('rVid'), st = $('st'), btn = $('genBtn'), empty = $('emptyText'), sel = $('modelSelect'), dlBtn = $('dlBtn');
 
-// УПРАВЛЕНИЕ НАСТРОЙКАМИ
 function openSet() { 
     $('hfInp').value = HF_KEY; 
     $('civInp').value = CIV_KEY; 
     $('setMod').style.display = 'flex'; 
 }
-function closeSet() { $('setMod').style.display = 'none'; }
+
+function closeSet() { 
+    $('setMod').style.display = 'none'; 
+}
 
 function saveAllKeys() {
     const hf = $('hfInp').value.trim();
     const civ = $('civInp').value.trim();
     
-    if(hf && hf.startsWith('hf_')) { HF_KEY = hf; localStorage.setItem('k_hf_key', hf); }
-    if(civ && civ.length > 20) { CIV_KEY = civ; localStorage.setItem('k_civ_key', civ); }
+    if(hf && hf.startsWith('hf_')) { 
+        HF_KEY = hf; 
+        localStorage.setItem('k_hf_key', hf); 
+    }
+    if(civ && civ.length > 20) { 
+        CIV_KEY = civ; 
+        localStorage.setItem('k_civ_key', civ); 
+    }
     
-    checkKeys(); // Обновляем список моделей
-    st.innerText = 'Keys saved locally!'; setTimeout(() => st.innerText = '', 2000);
+    checkKeys();
+    st.innerText = 'Keys saved locally!'; 
+    setTimeout(() => st.innerText = '', 2000);
     closeSet();
 }
 
-// ЛОГИКА СЕЛЕКТОРА МОДЕЛЕЙ
 function checkKeys() {
     sel.innerHTML = '';
     let hasKeys = false;
     
     if(HF_KEY) {
         const opt = document.createElement('option');
-        opt.value = 'hf'; opt.innerText = 'HuggingFace (Text-to-Video)';
-        sel.appendChild(opt); hasKeys = true;
+        opt.value = 'hf'; 
+        opt.innerText = 'HuggingFace (Text-to-Video)';
+        sel.appendChild(opt); 
+        hasKeys = true;
     }
     
     if(CIV_KEY) {
         const opt = document.createElement('option');
-        opt.value = 'civ'; opt.innerText = 'Civitai (SVD Image/Video)';
-        sel.appendChild(opt); hasKeys = true;
+        opt.value = 'civ'; 
+        opt.innerText = 'Civitai (SVD Video)';
+        sel.appendChild(opt); 
+        hasKeys = true;
     }
     
     if(!hasKeys) {
         const opt = document.createElement('option');
-        opt.value = ''; opt.innerText = '⚠️ Добавьте API-Key в настройки';
+        opt.value = ''; 
+        opt.innerText = '⚠️ Add API-Key in settings';
         sel.appendChild(opt);
     }
 }
 
-// Инициализация при загрузке
 checkKeys();
 
-// ОСНОВНАЯ ФУНКЦИЯ ГЕНЕРАЦИИ
 async function go() {
     const p = $('inp').value.trim();
     const mode = sel.value;
@@ -156,8 +174,11 @@ async function go() {
     if(!p) return alert('Enter prompt!');
     if(!mode) return alert('Add API Key in settings first!');
     
-    btn.disabled = true; btn.innerText = 'GENERATING...'; 
-    rVid.style.display = 'none'; empty.style.display = 'block';
+    btn.disabled = true; 
+    btn.innerText = 'GENERATING...'; 
+    rVid.style.display = 'none'; 
+    empty.style.display = 'block';
+    dlBtn.style.display = 'none';
 
     try {
         if(mode === 'hf') await genHF(p);
@@ -169,11 +190,11 @@ async function go() {
             st.innerText += '\n\nNOTE: This works only on hosted site!\nLocal file:// blocks API requests.';
         }
     } finally {
-        btn.disabled = false; btn.innerText = 'GENERATE';
+        btn.disabled = false; 
+        btn.innerText = 'GENERATE';
     }
 }
 
-// ГЕНЕРАЦИЯ ЧЕРЕЗ HUGGING FACE
 async function genHF(prompt) {
     st.innerText = 'Connecting to HuggingFace...';
     const res = await fetch(`https://api-inference.huggingface.co/models/${HF_MODEL}`, {
@@ -198,11 +219,9 @@ async function genHF(prompt) {
     showResult(blob);
 }
 
-// ГЕНЕРАЦИЯ ЧЕРЕЗ CIVITAI
 async function genCiv(prompt) {
     st.innerText = 'Creating job on Civitai...';
     
-    // 1. Создаем задачу
     const createRes = await fetch('https://civitai.com/api/v1/jobs', {
         method: 'POST',
         headers: { 'Authorization': `Bearer ${CIV_KEY}`, 'Content-Type': 'application/json' },
@@ -219,7 +238,6 @@ async function genCiv(prompt) {
     
     st.innerText = `Job: ${jobId}\nRendering...`;
     
-    // 2. Ждем результат
     let attempts = 0;
     while(attempts < 30) {
         await new Promise(r=>setTimeout(r, 10000));
@@ -231,7 +249,6 @@ async function genCiv(prompt) {
         const statusData = await statusRes.json();
         
         if(statusData.status === 'completed' && statusData.output?.[0]) {
-            // Civitai возвращает URL, нужно скачать его как blob для плеера
             const vidRes = await fetch(statusData.output[0]);
             const blob = await vidRes.blob();
             showResult(blob);
@@ -245,11 +262,24 @@ async function genCiv(prompt) {
     throw new Error('Timeout');
 }
 
-// ПОКАЗ РЕЗУЛЬТАТА
 function showResult(blob) {
-    rVid.src = URL.createObjectURL(blob);
-    rVid.style.display = 'block'; empty.style.display = 'none';
-    st.innerText = '✅ VIDEO READY'; rVid.play();
+    const url = URL.createObjectURL(blob);
+    rVid.src = url;
+    rVid.style.display = 'block'; 
+    empty.style.display = 'none';
+    dlBtn.style.display = 'flex';
+    st.innerText = '✅ VIDEO READY'; 
+    rVid.play();
+}
+
+function downloadVideo() {
+    if(!rVid.src) return;
+    const a = document.createElement('a');
+    a.href = rVid.src;
+    a.download = `katerio_video_${Date.now()}.mp4`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
 }
 </script>
 </body>
